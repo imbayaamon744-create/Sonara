@@ -1,0 +1,11 @@
+packages:
+  - apps/*
+  - packages/*
+  - platform
+
+# Packages permitted to run install scripts (pnpm blocks all others by default).
+allowBuilds:
+  '@swc/core': true
+  '@prisma/engines': true
+  prisma: true
+  esbuild: true

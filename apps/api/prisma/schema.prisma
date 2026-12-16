@@ -1,0 +1,646 @@
+// Sonara database schema — PostgreSQL (Supabase / local) via Prisma 7.
+// Conventions: cuid string ids, camelCase fields mapped to snake_case columns/tables,
+// timestamps with time zone, and every FK indexed.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────────────────────── Enums ─────────────────────────────
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum PlanTier {
+  FREE
+  PREMIUM
+}
+
+enum Provider {
+  SPOTIFY
+  DEEZER
+  JAMENDO
+  AUDIUS
+  MUSICBRAINZ
+  LOCAL
+}
+
+/// How much of a track can be streamed.
+enum StreamKind {
+  FULL
+  PREVIEW
+  NONE
+}
+
+enum AlbumType {
+  ALBUM
+  SINGLE
+  EP
+  COMPILATION
+}
+
+enum ArtistRole {
+  MAIN
+  FEATURED
+}
+
+enum PlaylistKind {
+  USER
+  EDITORIAL
+  CHART
+  MIX
+}
+
+enum RepeatMode {
+  OFF
+  ALL
+  ONE
+}
+
+enum ReportStatus {
+  OPEN
+  RESOLVED
+  DISMISSED
+}
+
+enum ReportTarget {
+  TRACK
+  ALBUM
+  ARTIST
+  PLAYLIST
+  USER
+  EPISODE
+}
+
+// ───────────────────────────── Accounts ─────────────────────────────
+
+model Plan {
+  id               String   @id @default(cuid())
+  tier             PlanTier @unique
+  name             String
+  priceCents       Int      @default(0) @map("price_cents")
+  currency         String   @default("USD") @db.Char(3)
+  /// Highest streaming quality allowed: low | normal | high | very_high
+  maxAudioQuality  String   @default("normal") @map("max_audio_quality")
+  offlineDownloads Boolean  @default(false) @map("offline_downloads")
+  unlimitedSkips   Boolean  @default(false) @map("unlimited_skips")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  users User[]
+
+  @@map("plans")
+}
+
+model User {
+  id              String    @id @default(cuid())
+  /// Always stored lower-cased.
+  email           String    @unique
+  emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz(3)
+  /// argon2id hash; null for OAuth-only accounts.
+  passwordHash    String?   @map("password_hash")
+  role            Role      @default(USER)
+  planId          String?   @map("plan_id")
+  disabledAt      DateTime? @map("disabled_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  plan               Plan?                 @relation(fields: [planId], references: [id], onDelete: SetNull)
+  profile            Profile?
+  oauthAccounts      OAuthAccount[]
+  sessions           Session[]
+  playlists          Playlist[]            @relation("PlaylistOwner")
+  playlistFolders    PlaylistFolder[]
+  addedPlaylistItems PlaylistTrack[]       @relation("PlaylistTrackAddedBy")
+  likes              Like[]
+  savedAlbums        SavedAlbum[]
+  savedPlaylists     SavedPlaylist[]
+  following          Follow[]              @relation("Follower")
+  followers          Follow[]              @relation("Following")
+  artistFollows      ArtistFollow[]
+  history            ListeningHistory[]
+  queueState         QueueState?
+  subscriptions      PodcastSubscription[]
+  episodeProgress    EpisodeProgress[]
+  reports            Report[]              @relation("Reporter")
+  resolvedReports    Report[]              @relation("Resolver")
+
+  @@index([planId])
+  @@map("users")
+}
+
+model Profile {
+  userId      String   @id @map("user_id")
+  /// Public handle used in profile URLs; lower-case, unique.
+  username    String   @unique
+  displayName String   @map("display_name")
+  avatarUrl   String?  @map("avatar_url")
+  bio         String?
+  country     String?  @db.Char(2)
+  isPrivate   Boolean  @default(false) @map("is_private")
+  /// Client preferences: theme, accent, language, audio quality, crossfade, etc.
+  preferences Json     @default("{}")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([displayName(ops: raw("gin_trgm_ops"))], type: Gin, map: "profiles_display_name_trgm_idx")
+  @@map("profiles")
+}
+
+model OAuthAccount {
+  id                String   @id @default(cuid())
+  userId            String   @map("user_id")
+  /// e.g. "google"
+  provider          String
+  providerAccountId String   @map("provider_account_id")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+  @@map("oauth_accounts")
+}
+
+/// One row per refresh-token issuance. Rotation creates a new row in the same family;
+/// reuse of a rotated token revokes the whole family.
+model Session {
+  id               String    @id @default(cuid())
+  userId           String    @map("user_id")
+  familyId         String    @map("family_id")
+  /// SHA-256 of the opaque refresh token (never store the token itself).
+  refreshTokenHash String    @unique @map("refresh_token_hash")
+  userAgent        String?   @map("user_agent")
+  ipAddress        String?   @map("ip_address")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastUsedAt       DateTime  @default(now()) @map("last_used_at") @db.Timestamptz(3)
+  expiresAt        DateTime  @map("expires_at") @db.Timestamptz(3)
+  rotatedAt        DateTime? @map("rotated_at") @db.Timestamptz(3)
+  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+// ───────────────────────────── Catalog ─────────────────────────────
+
+model Genre {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  name      String
+  /// Hex colour used for browse tiles.
+  color     String?
+  imageUrl  String?  @map("image_url")
+  position  Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  tracks    TrackGenre[]
+  artists   ArtistGenre[]
+  playlists Playlist[]
+
+  @@map("genres")
+}
+
+model Artist {
+  id            String   @id @default(cuid())
+  name          String
+  imageUrl      String?  @map("image_url")
+  bio           String?
+  verified      Boolean  @default(false)
+  popularity    Int      @default(0)
+  followerCount Int      @default(0) @map("follower_count")
+  spotifyId     String?  @unique @map("spotify_id")
+  deezerId      String?  @unique @map("deezer_id")
+  jamendoId     String?  @unique @map("jamendo_id")
+  audiusId      String?  @unique @map("audius_id")
+  mbid          String?  @unique
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tracks    TrackArtist[]
+  albums    AlbumArtist[]
+  genres    ArtistGenre[]
+  followers ArtistFollow[]
+
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "artists_name_trgm_idx")
+  @@index([popularity(sort: Desc)])
+  @@map("artists")
+}
+
+model Album {
+  id          String    @id @default(cuid())
+  title       String
+  albumType   AlbumType @default(ALBUM) @map("album_type")
+  releaseDate DateTime? @map("release_date") @db.Date
+  imageUrl    String?   @map("image_url")
+  label       String?
+  upc         String?   @unique
+  totalTracks Int?      @map("total_tracks")
+  popularity  Int       @default(0)
+  spotifyId   String?   @unique @map("spotify_id")
+  deezerId    String?   @unique @map("deezer_id")
+  jamendoId   String?   @unique @map("jamendo_id")
+  audiusId    String?   @unique @map("audius_id")
+  mbid        String?   @unique
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tracks  Track[]
+  artists AlbumArtist[]
+  savedBy SavedAlbum[]
+
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "albums_title_trgm_idx")
+  @@index([releaseDate(sort: Desc)])
+  @@map("albums")
+}
+
+model Track {
+  id            String     @id @default(cuid())
+  title         String
+  durationMs    Int        @map("duration_ms")
+  /// Normalised ISRC — the primary cross-provider de-duplication key.
+  isrc          String?    @unique
+  explicit      Boolean    @default(false)
+  popularity    Int        @default(0)
+  albumId       String?    @map("album_id")
+  trackNumber   Int?       @map("track_number")
+  discNumber    Int?       @map("disc_number")
+  bpm           Float?
+  /// Which provider serves the audio, and the provider-specific reference used to resolve a
+  /// fresh (often signed, short-lived) stream URL at play time. Never store signed URLs.
+  streamKind    StreamKind @default(NONE) @map("stream_kind")
+  audioSource   Provider?  @map("audio_source")
+  audioRef      String?    @map("audio_ref")
+  /// Object-storage key for admin-uploaded, rights-cleared audio (served via signed URLs).
+  localAudioKey String?    @map("local_audio_key")
+  spotifyId     String?    @unique @map("spotify_id")
+  deezerId      String?    @unique @map("deezer_id")
+  jamendoId     String?    @unique @map("jamendo_id")
+  audiusId      String?    @unique @map("audius_id")
+  mbid          String?    @unique
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  album          Album?             @relation(fields: [albumId], references: [id], onDelete: SetNull)
+  artists        TrackArtist[]
+  genres         TrackGenre[]
+  playlistItems  PlaylistTrack[]
+  likes          Like[]
+  history        ListeningHistory[]
+  queueCurrentOf QueueState[]
+
+  @@index([albumId])
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "tracks_title_trgm_idx")
+  @@index([popularity(sort: Desc)])
+  @@map("tracks")
+}
+
+model TrackArtist {
+  trackId  String     @map("track_id")
+  artistId String     @map("artist_id")
+  role     ArtistRole @default(MAIN)
+  position Int        @default(0)
+
+  track  Track  @relation(fields: [trackId], references: [id], onDelete: Cascade)
+  artist Artist @relation(fields: [artistId], references: [id], onDelete: Cascade)
+
+  @@id([trackId, artistId])
+  @@index([artistId])
+  @@map("track_artists")
+}
+
+model AlbumArtist {
+  albumId  String @map("album_id")
+  artistId String @map("artist_id")
+  position Int    @default(0)
+
+  album  Album  @relation(fields: [albumId], references: [id], onDelete: Cascade)
+  artist Artist @relation(fields: [artistId], references: [id], onDelete: Cascade)
+
+  @@id([albumId, artistId])
+  @@index([artistId])
+  @@map("album_artists")
+}
+
+model TrackGenre {
+  trackId String @map("track_id")
+  genreId String @map("genre_id")
+
+  track Track @relation(fields: [trackId], references: [id], onDelete: Cascade)
+  genre Genre @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@id([trackId, genreId])
+  @@index([genreId])
+  @@map("track_genres")
+}
+
+model ArtistGenre {
+  artistId String @map("artist_id")
+  genreId  String @map("genre_id")
+
+  artist Artist @relation(fields: [artistId], references: [id], onDelete: Cascade)
+  genre  Genre  @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@id([artistId, genreId])
+  @@index([genreId])
+  @@map("artist_genres")
+}
+
+// ───────────────────────────── Library ─────────────────────────────
+
+model PlaylistFolder {
+  id        String   @id @default(cuid())
+  ownerId   String   @map("owner_id")
+  parentId  String?  @map("parent_id")
+  name      String
+  position  Float    @default(0)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner     User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  parent    PlaylistFolder?  @relation("FolderTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children  PlaylistFolder[] @relation("FolderTree")
+  playlists Playlist[]
+
+  @@index([ownerId])
+  @@index([parentId])
+  @@map("playlist_folders")
+}
+
+model Playlist {
+  id              String       @id @default(cuid())
+  /// Null for system playlists (editorial, charts).
+  ownerId         String?      @map("owner_id")
+  kind            PlaylistKind @default(USER)
+  title           String
+  description     String?
+  imageUrl        String?      @map("image_url")
+  isPublic        Boolean      @default(true) @map("is_public")
+  isCollaborative Boolean      @default(false) @map("is_collaborative")
+  folderId        String?      @map("folder_id")
+  /// Genre for editorial/genre playlists.
+  genreId         String?      @map("genre_id")
+  /// Stable key for system playlists so seeding/regeneration is idempotent.
+  systemKey       String?      @unique @map("system_key")
+  followerCount   Int          @default(0) @map("follower_count")
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner   User?           @relation("PlaylistOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  folder  PlaylistFolder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  genre   Genre?          @relation(fields: [genreId], references: [id], onDelete: SetNull)
+  tracks  PlaylistTrack[]
+  savedBy SavedPlaylist[]
+
+  @@index([ownerId])
+  @@index([folderId])
+  @@index([genreId])
+  @@index([kind])
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "playlists_title_trgm_idx")
+  @@map("playlists")
+}
+
+/// A track within a playlist. The same track may appear more than once.
+/// `position` is fractional so items can be inserted/moved without renumbering.
+model PlaylistTrack {
+  id         String   @id @default(cuid())
+  playlistId String   @map("playlist_id")
+  trackId    String   @map("track_id")
+  position   Float
+  addedById  String?  @map("added_by_id")
+  addedAt    DateTime @default(now()) @map("added_at") @db.Timestamptz(3)
+
+  playlist Playlist @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  track    Track    @relation(fields: [trackId], references: [id], onDelete: Cascade)
+  addedBy  User?    @relation("PlaylistTrackAddedBy", fields: [addedById], references: [id], onDelete: SetNull)
+
+  @@index([playlistId, position])
+  @@index([trackId])
+  @@index([addedById])
+  @@map("playlist_tracks")
+}
+
+/// Liked Songs.
+model Like {
+  userId    String   @map("user_id")
+  trackId   String   @map("track_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  track Track @relation(fields: [trackId], references: [id], onDelete: Cascade)
+
+  @@id([userId, trackId])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([trackId])
+  @@map("likes")
+}
+
+model SavedAlbum {
+  userId    String   @map("user_id")
+  albumId   String   @map("album_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  album Album @relation(fields: [albumId], references: [id], onDelete: Cascade)
+
+  @@id([userId, albumId])
+  @@index([albumId])
+  @@map("saved_albums")
+}
+
+model SavedPlaylist {
+  userId     String   @map("user_id")
+  playlistId String   @map("playlist_id")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  playlist Playlist @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+
+  @@id([userId, playlistId])
+  @@index([playlistId])
+  @@map("saved_playlists")
+}
+
+// ───────────────────────────── Social ─────────────────────────────
+
+/// User follows user.
+model Follow {
+  followerId  String   @map("follower_id")
+  followingId String   @map("following_id")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  follower  User @relation("Follower", fields: [followerId], references: [id], onDelete: Cascade)
+  following User @relation("Following", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@id([followerId, followingId])
+  @@index([followingId])
+  @@map("follows")
+}
+
+model ArtistFollow {
+  userId    String   @map("user_id")
+  artistId  String   @map("artist_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  artist Artist @relation(fields: [artistId], references: [id], onDelete: Cascade)
+
+  @@id([userId, artistId])
+  @@index([artistId])
+  @@map("artist_follows")
+}
+
+// ───────────────────────────── Playback ─────────────────────────────
+
+model ListeningHistory {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  trackId     String   @map("track_id")
+  playedAt    DateTime @default(now()) @map("played_at") @db.Timestamptz(3)
+  msPlayed    Int      @default(0) @map("ms_played")
+  /// e.g. "playlist", "album", "artist", "radio", "search"
+  contextType String?  @map("context_type")
+  contextId   String?  @map("context_id")
+  completed   Boolean  @default(false)
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  track Track @relation(fields: [trackId], references: [id], onDelete: Cascade)
+
+  @@index([userId, playedAt(sort: Desc)])
+  @@index([trackId])
+  @@map("listening_history")
+}
+
+/// Server-side copy of the player queue so playback resumes across devices.
+model QueueState {
+  userId         String     @id @map("user_id")
+  currentTrackId String?    @map("current_track_id")
+  positionMs     Int        @default(0) @map("position_ms")
+  /// Ordered upcoming items: [{ trackId, uid, source }]
+  items          Json       @default("[]")
+  contextType    String?    @map("context_type")
+  contextId      String?    @map("context_id")
+  shuffle        Boolean    @default(false)
+  repeat         RepeatMode @default(OFF)
+  updatedAt      DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user         User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  currentTrack Track? @relation(fields: [currentTrackId], references: [id], onDelete: SetNull)
+
+  @@index([currentTrackId])
+  @@map("queue_states")
+}
+
+// ───────────────────────────── Podcasts ─────────────────────────────
+
+model Podcast {
+  id            String    @id @default(cuid())
+  title         String
+  publisher     String
+  description   String?
+  imageUrl      String?   @map("image_url")
+  rssUrl        String    @unique @map("rss_url")
+  language      String?
+  explicit      Boolean   @default(false)
+  categories    String[]  @default([])
+  lastFetchedAt DateTime? @map("last_fetched_at") @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  episodes    Episode[]
+  subscribers PodcastSubscription[]
+
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "podcasts_title_trgm_idx")
+  @@map("podcasts")
+}
+
+model Episode {
+  id          String    @id @default(cuid())
+  podcastId   String    @map("podcast_id")
+  /// RSS <guid>, unique within a podcast.
+  guid        String
+  title       String
+  /// Sanitised HTML show notes.
+  description String?
+  audioUrl    String    @map("audio_url")
+  durationMs  Int?      @map("duration_ms")
+  imageUrl    String?   @map("image_url")
+  publishedAt DateTime? @map("published_at") @db.Timestamptz(3)
+  explicit    Boolean   @default(false)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  podcast  Podcast           @relation(fields: [podcastId], references: [id], onDelete: Cascade)
+  progress EpisodeProgress[]
+
+  @@unique([podcastId, guid])
+  @@index([podcastId, publishedAt(sort: Desc)])
+  @@map("episodes")
+}
+
+model PodcastSubscription {
+  userId    String   @map("user_id")
+  podcastId String   @map("podcast_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  podcast Podcast @relation(fields: [podcastId], references: [id], onDelete: Cascade)
+
+  @@id([userId, podcastId])
+  @@index([podcastId])
+  @@map("podcast_subscriptions")
+}
+
+/// Resume position per user per episode.
+model EpisodeProgress {
+  userId     String   @map("user_id")
+  episodeId  String   @map("episode_id")
+  positionMs Int      @default(0) @map("position_ms")
+  completed  Boolean  @default(false)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  episode Episode @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+
+  @@id([userId, episodeId])
+  @@index([episodeId])
+  @@map("episode_progress")
+}
+
+// ───────────────────────────── Moderation ─────────────────────────────
+
+model Report {
+  id           String       @id @default(cuid())
+  reporterId   String?      @map("reporter_id")
+  targetType   ReportTarget @map("target_type")
+  targetId     String       @map("target_id")
+  reason       String
+  details      String?
+  status       ReportStatus @default(OPEN)
+  resolvedById String?      @map("resolved_by_id")
+  resolvedAt   DateTime?    @map("resolved_at") @db.Timestamptz(3)
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  reporter   User? @relation("Reporter", fields: [reporterId], references: [id], onDelete: SetNull)
+  resolvedBy User? @relation("Resolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt(sort: Desc)])
+  @@index([targetType, targetId])
+  @@index([reporterId])
+  @@index([resolvedById])
+  @@map("reports")
+}

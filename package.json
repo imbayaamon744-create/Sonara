@@ -1,0 +1,52 @@
+{
+  "name": "sonara",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Sonara — music streaming web app",
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "pnpm generate && pnpm --parallel --filter @sonara/web --filter @sonara/api dev",
+    "dev:web": "pnpm --filter @sonara/web dev",
+    "dev:api": "pnpm generate && pnpm --filter @sonara/api dev",
+    "build": "pnpm generate && pnpm -r build",
+    "lint": "pnpm generate && eslint . --max-warnings=0",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "pnpm generate && pnpm -r typecheck",
+    "test": "pnpm generate && pnpm -r test",
+    "test:e2e": "pnpm --filter @sonara/web test:e2e",
+    "prepare": "husky",
+    "generate": "pnpm --filter @sonara/api db:generate",
+    "db:migrate": "pnpm --filter @sonara/api db:migrate",
+    "db:seed": "pnpm --filter @sonara/api db:seed",
+    "db:seed:dry": "pnpm --filter @sonara/api db:seed:dry",
+    "db:studio": "pnpm --filter @sonara/api db:studio"
+  },
+  "lint-staged": {
+    "*.{ts,tsx,js,mjs,cjs}": [
+      "eslint --fix --max-warnings=0 --no-warn-ignored",
+      "prettier --write"
+    ],
+    "*.{json,md,yml,yaml,css,html}": [
+      "prettier --write"
+    ]
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.15.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.7.0",
+    "prettier": "^3.10.3",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.76.0"
+  },
+  "type": "module"
+}
