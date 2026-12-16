@@ -23,6 +23,22 @@ export interface DeezerAlbum {
   release_date?: string;
   record_type?: string;
 }
+export interface DeezerAlbumFull extends DeezerAlbum {
+  artist?: DeezerArtist;
+  contributors?: DeezerArtist[];
+  label?: string;
+  upc?: string;
+  nb_tracks?: number;
+  tracks?: { data: DeezerTrack[] };
+}
+export interface DeezerPlaylist {
+  id: number;
+  title: string;
+  description?: string;
+  picture_xl?: string;
+  picture_big?: string;
+  tracks?: { data: DeezerTrack[] };
+}
 export interface DeezerTrack {
   id: number;
   title: string;
@@ -84,13 +100,39 @@ export class DeezerClient {
     ).data;
   }
 
-  /** Full track (includes ISRC, BPM, release date and contributors). */
+  /** Full track (includes ISRC, BPM, release date, contributors and a fresh preview URL). */
   async track(id: number | string): Promise<DeezerTrack> {
     return this.get<DeezerTrack>(`/track/${id}`);
   }
+
+  async album(id: number | string): Promise<DeezerAlbumFull> {
+    return this.get<DeezerAlbumFull>(`/album/${id}`);
+  }
+
+  async artist(id: number | string): Promise<DeezerArtist & { nb_fan?: number }> {
+    return this.get<DeezerArtist & { nb_fan?: number }>(`/artist/${id}`);
+  }
+
+  async artistTop(id: number | string, limit = 10): Promise<DeezerTrack[]> {
+    return (await this.get<DeezerList<DeezerTrack>>(`/artist/${id}/top?limit=${limit}`)).data;
+  }
+
+  async relatedArtists(id: number | string, limit = 20): Promise<DeezerArtist[]> {
+    return (await this.get<DeezerList<DeezerArtist>>(`/artist/${id}/related?limit=${limit}`)).data;
+  }
+
+  async playlist(id: number | string): Promise<DeezerPlaylist> {
+    return this.get<DeezerPlaylist>(`/playlist/${id}`);
+  }
 }
 
-const artistOf = (a: DeezerArtist): NormalizedArtist => ({
+/** Deezer CDN URLs are signed with `exp=<unix seconds>`; returns that expiry if present. */
+export function deezerUrlExpiry(url: string): Date | null {
+  const m = /exp=(\d{9,11})/.exec(url);
+  return m ? new Date(Number(m[1]) * 1000) : null;
+}
+
+export const deezerArtistOf = (a: DeezerArtist): NormalizedArtist => ({
   name: a.name,
   imageUrl: a.picture_xl ?? a.picture_big ?? a.picture_medium ?? null,
   verified: false,
@@ -101,8 +143,8 @@ const artistOf = (a: DeezerArtist): NormalizedArtist => ({
 const DEEZER_RANK_CEILING = 1_000_000;
 
 export function normalizeDeezerTrack(t: DeezerTrack, genres: string[] = []): NormalizedTrack {
-  const main = artistOf(t.artist);
-  const featured = (t.contributors ?? []).filter((c) => c.id !== t.artist.id).map(artistOf);
+  const main = deezerArtistOf(t.artist);
+  const featured = (t.contributors ?? []).filter((c) => c.id !== t.artist.id).map(deezerArtistOf);
   const album = t.album
     ? {
         title: t.album.title,

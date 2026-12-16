@@ -1,26 +1,38 @@
-import { z } from 'zod';
-import { idSchema, providerIdSchema } from './common.js';
+import { z } from '../zod.js';
 
-export const imageSchema = z.object({
-  url: z.url(),
-  width: z.number().int().positive().nullable(),
-  height: z.number().int().positive().nullable(),
+export const SEARCH_TYPES = [
+  'all',
+  'track',
+  'artist',
+  'album',
+  'playlist',
+  'profile',
+  'podcast',
+] as const;
+export type SearchType = (typeof SEARCH_TYPES)[number];
+
+export const searchQuerySchema = z.object({
+  q: z.string().trim().min(1).max(100),
+  type: z.enum(SEARCH_TYPES).default('all'),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+  offset: z.coerce.number().int().min(0).max(1000).default(0),
 });
-export type Image = z.infer<typeof imageSchema>;
+export type SearchQuery = z.infer<typeof searchQuerySchema>;
 
-export const artistRefSchema = z.object({ id: idSchema, name: z.string() });
-export type ArtistRef = z.infer<typeof artistRefSchema>;
+export const suggestQuerySchema = z.object({ q: z.string().trim().min(1).max(100) });
 
-export const trackSchema = z.object({
-  id: idSchema,
-  title: z.string(),
-  durationMs: z.number().int().nonnegative(),
-  isrc: z.string().nullable(),
-  explicit: z.boolean(),
-  artists: z.array(artistRefSchema),
-  album: z.object({ id: idSchema, title: z.string(), images: z.array(imageSchema) }).nullable(),
-  /** True when only a short preview is streamable (e.g. Deezer 30s clips). */
-  isPreview: z.boolean(),
-  source: providerIdSchema,
+export const radioQuerySchema = z.object({
+  seed: z
+    .string()
+    .regex(/^(track|artist|album|genre):[\w-]{1,64}$/, 'Expected <track|artist|album|genre>:<id>'),
+  limit: z.coerce.number().int().min(5).max(100).default(50),
 });
-export type Track = z.infer<typeof trackSchema>;
+export type RadioQuery = z.infer<typeof radioQuerySchema>;
+
+export const idParamSchema = z.object({
+  id: z
+    .string()
+    .min(1)
+    .max(64)
+    .regex(/^[\w-]+$/),
+});

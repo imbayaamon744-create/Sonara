@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test';
+import { signUpViaApi } from './support/auth';
 
 test.describe('app shell', () => {
+  test.beforeEach(async ({ page }) => {
+    await signUpViaApi(page);
+  });
+
   test('loads home with no console errors', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));

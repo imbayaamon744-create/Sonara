@@ -3,6 +3,7 @@ import { LazyMotion, MotionConfig } from 'framer-motion';
 import { useState, type ReactNode } from 'react';
 import { Toaster } from '@/components/ui/toast';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { useSessionLostListener } from '@/features/auth/hooks';
 import { ThemeController } from '@/features/theme/ThemeController';
 import { createQueryClient } from '@/lib/query-client';
 
@@ -13,6 +14,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeController />
+      <SessionLostListener />
       {/* `strict` forbids the heavy `motion.*` components — use the lightweight `m.*`. */}
       <LazyMotion features={loadMotionFeatures} strict>
         {/* "user" honours prefers-reduced-motion for every Framer Motion animation. */}
@@ -25,4 +27,9 @@ export function AppProviders({ children }: { children: ReactNode }) {
       </LazyMotion>
     </QueryClientProvider>
   );
+}
+
+function SessionLostListener() {
+  useSessionLostListener();
+  return null;
 }

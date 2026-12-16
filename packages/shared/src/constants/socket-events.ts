@@ -6,6 +6,7 @@ export const SOCKET_EVENTS = {
   jamControl: 'jam:control',
   jamQueueUpdate: 'jam:queue:update',
   jamMembers: 'jam:members',
+  jamEnded: 'jam:ended',
   activityUpdate: 'activity:update',
   error: 'sonara:error',
 } as const;

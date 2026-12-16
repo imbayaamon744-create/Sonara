@@ -71,11 +71,11 @@ export default tseslint.config(
   },
   // Backend / tooling
   {
-    files: ['apps/api/**/*.ts', '**/*.config.{js,ts}', 'eslint.config.js'],
+    files: ['apps/api/**/*.{ts,mjs}', '**/*.config.{js,ts}', 'eslint.config.js'],
     languageOptions: { globals: { ...globals.node } },
   },
   {
-    files: ['apps/api/src/main.ts', 'apps/api/prisma/seed/**/*.ts'],
+    files: ['apps/api/src/main.ts', 'apps/api/prisma/seed/**/*.ts', 'apps/api/test/e2e-server.mjs'],
     rules: { 'no-console': 'off' },
   },
   {

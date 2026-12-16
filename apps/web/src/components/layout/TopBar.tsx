@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight, Monitor, Moon, Sun, SunMoon } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { ActionMenuButton } from '@/components/ui/menu';
+import { UserMenu } from '@/features/auth/UserMenu';
 import { IconButton } from '@/components/ui/icon-button';
 import { cn } from '@/lib/cn';
 import { usePreferences } from '@/stores/preferences';
@@ -65,6 +66,7 @@ export function TopBar({ scrolled = false }: { scrolled?: boolean }) {
           },
         ]}
       />
+      <UserMenu />
     </header>
   );
 }

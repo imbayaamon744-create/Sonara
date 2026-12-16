@@ -220,6 +220,7 @@ model Artist {
   id            String   @id @default(cuid())
   name          String
   imageUrl      String?  @map("image_url")
+  imageBlurhash String?  @map("image_blurhash")
   bio           String?
   verified      Boolean  @default(false)
   popularity    Int      @default(0)
@@ -243,22 +244,24 @@ model Artist {
 }
 
 model Album {
-  id          String    @id @default(cuid())
-  title       String
-  albumType   AlbumType @default(ALBUM) @map("album_type")
-  releaseDate DateTime? @map("release_date") @db.Date
-  imageUrl    String?   @map("image_url")
-  label       String?
-  upc         String?   @unique
-  totalTracks Int?      @map("total_tracks")
-  popularity  Int       @default(0)
-  spotifyId   String?   @unique @map("spotify_id")
-  deezerId    String?   @unique @map("deezer_id")
-  jamendoId   String?   @unique @map("jamendo_id")
-  audiusId    String?   @unique @map("audius_id")
-  mbid        String?   @unique
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id            String    @id @default(cuid())
+  title         String
+  albumType     AlbumType @default(ALBUM) @map("album_type")
+  releaseDate   DateTime? @map("release_date") @db.Date
+  imageUrl      String?   @map("image_url")
+  /// BlurHash of the cover (tiny blurred placeholder while the image loads).
+  imageBlurhash String?   @map("image_blurhash")
+  label         String?
+  upc           String?   @unique
+  totalTracks   Int?      @map("total_tracks")
+  popularity    Int       @default(0)
+  spotifyId     String?   @unique @map("spotify_id")
+  deezerId      String?   @unique @map("deezer_id")
+  jamendoId     String?   @unique @map("jamendo_id")
+  audiusId      String?   @unique @map("audius_id")
+  mbid          String?   @unique
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   tracks  Track[]
   artists AlbumArtist[]
@@ -284,6 +287,8 @@ model Track {
   /// Which provider serves the audio, and the provider-specific reference used to resolve a
   /// fresh (often signed, short-lived) stream URL at play time. Never store signed URLs.
   streamKind    StreamKind @default(NONE) @map("stream_kind")
+  /// Set by admins to take a track down (unplayable everywhere) without deleting it.
+  takenDownAt   DateTime?  @map("taken_down_at") @db.Timestamptz(3)
   audioSource   Provider?  @map("audio_source")
   audioRef      String?    @map("audio_ref")
   /// Object-storage key for admin-uploaded, rights-cleared audio (served via signed URLs).
@@ -390,6 +395,7 @@ model Playlist {
   title           String
   description     String?
   imageUrl        String?      @map("image_url")
+  imageBlurhash   String?      @map("image_blurhash")
   isPublic        Boolean      @default(true) @map("is_public")
   isCollaborative Boolean      @default(false) @map("is_collaborative")
   folderId        String?      @map("folder_id")
@@ -554,6 +560,7 @@ model Podcast {
   publisher     String
   description   String?
   imageUrl      String?   @map("image_url")
+  imageBlurhash String?   @map("image_blurhash")
   rssUrl        String    @unique @map("rss_url")
   language      String?
   explicit      Boolean   @default(false)

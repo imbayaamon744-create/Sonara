@@ -46,6 +46,30 @@ export class AudiusClient {
     );
     return body.data ?? [];
   }
+
+  async search(query: string, limit = 20): Promise<AudiusTrack[]> {
+    const q = new URLSearchParams({ query, limit: String(limit), app_name: this.appName });
+    const body = await fetchJson<{ data: AudiusTrack[] }>(
+      `${BASE}/tracks/search?${q.toString()}`,
+      this.opts,
+    );
+    return (body.data ?? []).filter(isPlayableAudiusTrack);
+  }
+
+  async track(id: string): Promise<AudiusTrack | null> {
+    const q = new URLSearchParams({ app_name: this.appName });
+    const body = await fetchJson<{ data?: AudiusTrack }>(
+      `${BASE}/tracks/${encodeURIComponent(id)}?${q.toString()}`,
+      this.opts,
+    );
+    return body.data ?? null;
+  }
+
+  /** Public stream endpoint — redirects to a content node; safe to hand to <audio>. */
+  streamUrl(id: string): string {
+    const q = new URLSearchParams({ app_name: this.appName });
+    return `${BASE}/tracks/${encodeURIComponent(id)}/stream?${q.toString()}`;
+  }
 }
 
 /** Only publicly streamable, ungated, non-deleted tracks are usable. */

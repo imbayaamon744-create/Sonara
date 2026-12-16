@@ -2,6 +2,7 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/bootstrap.js';
 import { parseEnv } from '../src/config/env.js';
+import { installFakeProviders } from './support/fake-providers.js';
 
 describe('API app', () => {
   let app: NestFastifyApplication;
@@ -9,6 +10,7 @@ describe('API app', () => {
   beforeAll(async () => {
     app = await createApp(parseEnv({ NODE_ENV: 'test', WEB_ORIGINS: 'http://localhost:5173' }));
     await app.init();
+    installFakeProviders(app);
     await app.getHttpAdapter().getInstance().ready();
   });
 

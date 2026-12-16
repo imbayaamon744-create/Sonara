@@ -98,10 +98,11 @@ test.describe('design system', () => {
   test('right panel toggles on wide screens', async ({ page, isMobile }) => {
     test.skip(isMobile, 'desktop-only panel');
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/');
-    const panel = page.getByRole('complementary', { name: 'Now playing details' });
+    // Shell layout test — use a public route so it doesn't depend on signing in.
+    await page.goto('/design-system');
+    const panel = page.getByRole('complementary', { name: 'Now playing and friends' });
     await expect(panel).toBeVisible();
-    await page.getByRole('button', { name: 'Close Now playing panel' }).click();
+    await page.getByRole('button', { name: 'Close side panel' }).click();
     await expect(panel).toBeHidden();
     const toggle = page.getByRole('button', { name: 'Now playing view' });
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');

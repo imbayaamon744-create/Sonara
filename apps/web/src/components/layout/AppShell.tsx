@@ -1,6 +1,10 @@
 import { m } from 'framer-motion';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
+import { useSession } from '@/features/auth/hooks';
+import { InstallGuide } from '@/features/install/InstallGuide';
+import { OfflineBanner } from '@/features/offline/OfflineBanner';
+import { PlayerRuntime } from '@/features/player/PlayerRuntime';
 import { MobileTabs } from './MobileTabs';
 import { PageFallback } from './PageFallback';
 import { PlayerBar } from './PlayerBar';
@@ -12,6 +16,7 @@ export function AppShell() {
   const { pathname } = useLocation();
   const mainRef = useRef<HTMLElement>(null);
   const [scrolled, setScrolled] = useState(false);
+  const { user } = useSession();
 
   // New page → scroll the content pane (not the window) back to the top.
   useEffect(() => {
@@ -23,6 +28,7 @@ export function AppShell() {
       <a href="#main" className="skip-link">
         Skip to content
       </a>
+      <OfflineBanner />
       <div className="flex min-h-0 flex-1">
         <Sidebar />
         <main
@@ -52,6 +58,8 @@ export function AppShell() {
       </div>
       <PlayerBar />
       <MobileTabs />
+      <InstallGuide />
+      {user && <PlayerRuntime key={user.id} />}
     </div>
   );
 }

@@ -80,7 +80,22 @@ CREATE DATABASE sonara OWNER sonara;
 `pnpm db:seed:dry` fetches and de-duplicates the catalog from the providers and prints a report
 without writing anything — handy for verifying provider access.
 
-## 3. Local Redis
+## 3. Redis — Upstash (recommended)
+
+Redis backs rate limiting (shared across API instances), the failed-login lockout and, later,
+caching and Jam sessions. The API runs without it, but then limits are per-process only.
+
+1. <https://console.upstash.com> → **Create Database** → type Redis, region next to your
+   Supabase project (e.g. `eu-west-1`), plan **Free**.
+2. On the database page → **Connect** → **TCP** tab → copy the URL
+   `rediss://default:<password>@<name>.upstash.io:6379`.
+
+→ `apps/api/.env`: `REDIS_URL=rediss://…` (two **s** = TLS; no quotes, no `REDIS_URL=` inside the value).
+Do **not** use the REST URL/token — Sonara uses the standard Redis protocol (ioredis).
+
+Check it: `GET http://localhost:4000/health` shows `"redis": "up"`.
+
+### Alternative: local Redis
 
 | OS      | Install                                                                                                                                                                                     |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -99,6 +114,21 @@ node -e "for (const k of ['JWT_ACCESS_SECRET','JWT_REFRESH_SECRET','COOKIE_SECRE
 ```
 
 → paste the output into `apps/api/.env`.
+
+In development, any missing secret is replaced by a random one at startup (so everyone is
+logged out on every restart). Production refuses to start without all four.
+
+### How sign-in works (and why the web and API must share a site)
+
+- Sessions live in **httpOnly cookies** set by the API: `sonara_at` (15-minute access token),
+  `sonara_rt` (30-day refresh token, rotated on every use, scoped to `/api/auth`) and
+  `sonara_csrf`. JavaScript never sees a token.
+- Cookies are `SameSite=Lax`, so the web app and API must be on the **same site**:
+  `localhost:5173` + `localhost:4000` works; in production use sibling subdomains such as
+  `app.example.com` + `api.example.com` and set `COOKIE_DOMAIN=example.com` (optional), or
+  proxy `/api` through the web host. Two unrelated domains (e.g. `*.pages.dev` + `*.onrender.com`)
+  will **not** keep users signed in.
+- Re-using an old refresh token (a sign of theft) revokes every session on that device chain.
 
 ## 5. Music provider keys
 
@@ -140,14 +170,25 @@ MusicBrainz requires a meaningful User-Agent including contact info you control.
 
 ## 6. Google OAuth — optional ("Continue with Google")
 
+Without these keys the Google button is hidden and email/password sign-in works as normal.
+
 1. <https://console.cloud.google.com> → create a project.
-2. **APIs & Services → OAuth consent screen**: External, add app name + support email, scopes `openid email profile`.
-3. **Credentials → Create credentials → OAuth client ID → Web application**.
+2. **Google Auth Platform → Branding / Audience**: External, app name + support email; add yourself
+   as a test user while the app is in "Testing". **Data access**: scopes `openid`, `email`, `profile`.
+3. **Clients → Create client → Web application**.
    - Authorised JavaScript origins: `http://localhost:5173`
    - Authorised redirect URIs: `http://localhost:4000/api/auth/google/callback`
-4. Copy Client ID + Secret.
+4. Copy the Client ID and Client secret.
 
-→ `apps/api/.env`: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`
+→ `apps/api/.env`:
+
+```
+GOOGLE_CLIENT_ID=…apps.googleusercontent.com
+GOOGLE_CLIENT_SECRET=…
+GOOGLE_CALLBACK_URL=http://localhost:4000/api/auth/google/callback
+```
+
+Restart the API; `GET /api/auth/providers` then reports `"google": true`.
 
 ## 7. Object storage — optional locally, required for admin uploads in production
 
@@ -183,6 +224,17 @@ pnpm dev            # web on :5173, API on :4000
 | `pnpm db:seed`    | Idempotent catalog seed                              |
 | `pnpm db:studio`  | Browse the database in Prisma Studio                 |
 
+API-only helpers (run with `pnpm --filter @sonara/api <script>`):
+
+| Script                        | What it does                                                   |
+| ----------------------------- | -------------------------------------------------------------- |
+| `admin:grant you@example.com` | Makes an existing account an admin (`--revoke` to undo)        |
+| `db:seed:podcasts`            | Imports Apple's current top podcasts and their RSS feeds       |
+| `db:blurhash`                 | Adds BlurHash artwork placeholders (re-runnable, missing only) |
+
+Regenerate the PWA icons after changing `apps/web/public/favicon.svg` with
+`pnpm --filter @sonara/web exec pwa-assets-generator`.
+
 ---
 
 ## 9. Hosted services (production)
@@ -201,6 +253,11 @@ from CI or your deploy step before starting the new API version.
 **CI test database (optional):** create another Supabase project and add repository secrets
 `CI_DATABASE_URL` (transaction pooler) and `CI_DIRECT_URL` (session pooler). The CI `database`
 job then migrates and seeds it on every push; without the secrets the job is skipped.
+
+**Web host headers:** [`apps/web/public/_headers`](apps/web/public/_headers) sets immutable
+caching for hashed assets, `no-cache` for `sw.js`, and the Content-Security-Policy. Cloudflare
+Pages and Netlify apply it automatically; on Vercel, copy the same rules into `vercel.json`
+`headers`. Configure the host to serve `index.html` for unknown paths (SPA fallback).
 
 **Upstash:** <https://console.upstash.com> → Create Redis database → copy the `rediss://` URL → `REDIS_URL`.
 

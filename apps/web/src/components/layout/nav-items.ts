@@ -1,14 +1,16 @@
-import { Home, Library, Search, type LucideIcon } from 'lucide-react';
+import { Home, Library, Mic2, Search, type LucideIcon } from 'lucide-react';
 
 export interface NavItem {
   to: string;
-  label: string;
+  /** i18n key under `nav`. */
+  labelKey: 'home' | 'search' | 'podcasts' | 'library';
   icon: LucideIcon;
   end?: boolean;
 }
 
 export const NAV_ITEMS: NavItem[] = [
-  { to: '/', label: 'Home', icon: Home, end: true },
-  { to: '/search', label: 'Search', icon: Search },
-  { to: '/library', label: 'Your Library', icon: Library },
+  { to: '/', labelKey: 'home', icon: Home, end: true },
+  { to: '/search', labelKey: 'search', icon: Search },
+  { to: '/podcasts', labelKey: 'podcasts', icon: Mic2 },
+  { to: '/library', labelKey: 'library', icon: Library },
 ];

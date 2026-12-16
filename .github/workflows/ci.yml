@@ -60,6 +60,10 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # The E2E API server (embedded Postgres, no containers) runs the built API, which
+      # needs the generated Prisma client and the built shared package.
+      - name: Prepare API for E2E
+        run: pnpm generate && pnpm --filter @sonara/shared build
       - name: Install Playwright browser
         run: pnpm --filter @sonara/web exec playwright install --with-deps ${{ matrix.browser }}
       - name: Run Playwright

@@ -9,11 +9,19 @@
  *                 SEED_ENRICH=true SEED_MIN_TRACKS=500
  *                 SEED_DRY_RUN=true  → fetch + merge + report only; no database needed
  *                 SEED_CONCURRENCY=6 → parallel DB writes (use 1 for single-connection servers)
+ *                 SEED_PODCASTS=40   → top podcasts to import from Apple's directory (0 = skip)
+ *                 SEED_ONLY=podcasts → refresh podcasts only (pnpm db:seed:podcasts)
  */
 import { existsSync } from 'node:fs';
 import { createPrismaClient, loadCa } from '../../src/infra/prisma/create-client.js';
 import { collectCatalog } from './collect.js';
-import { persistCatalog, seedGenres, seedPlans, seedSystemPlaylists } from './persist.js';
+import { seedPodcasts } from './podcasts.js';
+import {
+  persistCatalog,
+  seedGenres,
+  seedPlans,
+  seedSystemPlaylists,
+} from '../../src/modules/catalog/catalog.persist.js';
 
 if (existsSync('.env')) process.loadEnvFile('.env');
 
@@ -72,6 +80,16 @@ async function main(): Promise<void> {
   const concurrency = int('SEED_CONCURRENCY', 6);
   const db = createPrismaClient(url, loadCa(process.env.DATABASE_SSL_CA), concurrency + 2);
   try {
+    if (process.env.SEED_ONLY === 'podcasts') {
+      log('▸ Podcasts (Apple top shows + RSS)');
+      const p = await seedPodcasts(db, int('SEED_PODCASTS', 40), log);
+      const [shows, episodes] = await Promise.all([db.podcast.count(), db.episode.count()]);
+      log(
+        `✔ Podcasts done in ${Math.round((Date.now() - started) / 1000)}s — ${p.imported} imported, ` +
+          `${p.failed} unavailable; ${shows} shows / ${episodes} episodes in the database.`,
+      );
+      return;
+    }
     log('▸ Plans & genres');
     await seedPlans(db);
     const genreIds = await seedGenres(db);
@@ -83,6 +101,13 @@ async function main(): Promise<void> {
 
     log('▸ Editorial & chart playlists');
     const playlists = await seedSystemPlaylists(db, genreIds, collected.globalChartDeezerIds);
+
+    const podcastLimit = Number(process.env.SEED_PODCASTS ?? 40);
+    if (podcastLimit > 0) {
+      log('▸ Podcasts (Apple top shows + RSS)');
+      const p = await seedPodcasts(db, podcastLimit, log);
+      log(`  ${p.imported} shows imported, ${p.failed} feeds unavailable`);
+    }
 
     const [tracks, genresWithTracks, full, preview] = await Promise.all([
       db.track.count(),

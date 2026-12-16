@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '../zod.js';
 
 export const emailSchema = z
   .email()
@@ -25,3 +25,49 @@ export const loginSchema = z.object({
   password: z.string().min(1).max(128),
 });
 export type LoginInput = z.infer<typeof loginSchema>;
+
+export const authUserSchema = z.object({
+  id: z.string(),
+  email: z.string(),
+  role: z.enum(['USER', 'ADMIN']),
+  plan: z.enum(['FREE', 'PREMIUM']),
+  emailVerified: z.boolean(),
+  hasPassword: z.boolean(),
+  /** Linked sign-in providers, e.g. ["google"]. */
+  connectedAccounts: z.array(z.string()),
+  profile: z.object({
+    username: z.string(),
+    displayName: z.string(),
+    avatarUrl: z.string().nullable(),
+  }),
+});
+export type AuthUser = z.infer<typeof authUserSchema>;
+
+export interface AuthProviders {
+  password: true;
+  google: boolean;
+}
+
+/** Machine-readable auth error codes returned in ApiError.code. */
+/**
+ * GET /api/auth/session — always 200. `refreshable` means there is no valid access token but a
+ * refresh cookie is present, so the client should POST /api/auth/refresh and ask again.
+ */
+export interface SessionResponse {
+  user: AuthUser | null;
+  refreshable: boolean;
+}
+
+export const AUTH_ERROR_CODES = {
+  unauthenticated: 'UNAUTHENTICATED',
+  tokenExpired: 'TOKEN_EXPIRED',
+  refreshInvalid: 'REFRESH_INVALID',
+  refreshRace: 'REFRESH_RACE',
+  invalidCredentials: 'INVALID_CREDENTIALS',
+  emailTaken: 'EMAIL_TAKEN',
+  accountDisabled: 'ACCOUNT_DISABLED',
+  tooManyAttempts: 'TOO_MANY_ATTEMPTS',
+  csrfInvalid: 'CSRF_INVALID',
+  forbidden: 'FORBIDDEN',
+  rateLimited: 'RATE_LIMITED',
+} as const;

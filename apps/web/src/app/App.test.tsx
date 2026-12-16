@@ -1,9 +1,13 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mockApi } from '@/test/fake-api';
 import { renderRoute } from '@/test/render';
 
 describe('App shell', () => {
+  beforeEach(() => void mockApi({ signedIn: true }));
+  afterEach(() => vi.unstubAllGlobals());
+
   it('renders the home page with greeting', async () => {
     renderRoute('/');
     expect(

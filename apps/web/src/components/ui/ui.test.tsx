@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
@@ -185,6 +185,17 @@ describe('TrackRow', () => {
     expect(onPlay).toHaveBeenCalledTimes(2);
     await userEvent.click(screen.getByRole('button', { name: 'Save to Liked Songs' }));
     expect(onToggleLike).toHaveBeenCalledWith(TRACK);
+  });
+
+  it('plays on a single tap, even where click events report a mouse (WebKit)', () => {
+    const onPlay = vi.fn();
+    wrap(<TrackRow track={TRACK} onPlay={onPlay} />);
+    const title = screen.getByText('Midnight Signals');
+    fireEvent.click(title); // mouse single click: no playback
+    expect(onPlay).not.toHaveBeenCalled();
+    fireEvent.touchStart(title);
+    fireEvent.click(title);
+    expect(onPlay).toHaveBeenCalledOnce();
   });
 
   it('does not play when double-clicking a link inside the row', async () => {

@@ -1,9 +1,14 @@
 import { Component } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { NavLink } from 'react-router-dom';
+import { useSession } from '@/features/auth/hooks';
+import { LibraryList } from '@/features/library/LibraryList';
 import { cn } from '@/lib/cn';
 import { NAV_ITEMS } from './nav-items';
 
 export function Sidebar() {
+  const { user } = useSession();
+  const { t } = useTranslation();
   return (
     <aside className="hidden w-[var(--sidebar-width)] shrink-0 flex-col gap-2 p-2 pl-[max(0.5rem,env(safe-area-inset-left))] md:flex">
       <div className="rounded-xl bg-surface p-4">
@@ -11,9 +16,9 @@ export function Sidebar() {
           <span aria-hidden className="h-6 w-6 rounded-lg bg-accent-gradient" />
           Sonara
         </span>
-        <nav aria-label="Main">
+        <nav aria-label={t('nav.main')}>
           <ul className="flex flex-col gap-1">
-            {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
+            {NAV_ITEMS.map(({ to, labelKey, icon: Icon, end }) => (
               <li key={to}>
                 <NavLink
                   to={to}
@@ -26,18 +31,22 @@ export function Sidebar() {
                   }
                 >
                   <Icon aria-hidden className="h-5 w-5" />
-                  {label}
+                  {t(`nav.${labelKey}`)}
                 </NavLink>
               </li>
             ))}
           </ul>
         </nav>
       </div>
-      <div className="flex flex-1 flex-col justify-between rounded-xl bg-surface p-4 text-sm text-muted">
-        <p>Your playlists will appear here.</p>
+      <div className="flex min-h-0 flex-1 flex-col gap-2 rounded-xl bg-surface p-4">
+        {user ? (
+          <LibraryList variant="sidebar" />
+        ) : (
+          <p className="text-sm text-muted">Log in to see your library.</p>
+        )}
         <NavLink
           to="/design-system"
-          className="flex min-h-11 items-center gap-2 text-xs font-semibold can-hover:hover:text-foreground"
+          className="flex min-h-11 items-center gap-2 text-xs font-semibold text-muted can-hover:hover:text-foreground"
         >
           <Component aria-hidden className="size-4" />
           Design system

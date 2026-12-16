@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { parseEnv as parseDotenv } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { DEV_WEB_ORIGINS, featureFlags, parseEnv } from './env.js';
 
@@ -23,5 +25,29 @@ describe('parseEnv', () => {
 
   it('requires secrets in production', () => {
     expect(() => parseEnv({ NODE_ENV: 'production' })).toThrow(/DATABASE_URL is required/);
+  });
+
+  it('refuses to disable rate limiting in production', () => {
+    expect(() => parseEnv({ NODE_ENV: 'production', RATE_LIMIT_DISABLED: 'true' })).toThrow(
+      /Rate limiting cannot be disabled in production/,
+    );
+    expect(parseEnv({ NODE_ENV: 'test', RATE_LIMIT_DISABLED: 'true' }).RATE_LIMIT_DISABLED).toBe(
+      true,
+    );
+    expect(parseEnv({ NODE_ENV: 'test' }).RATE_LIMIT_DISABLED).toBe(false);
+  });
+
+  it('treats blank optional values from a copied template as unset', () => {
+    const env = parseEnv({ WEB_APP_URL: '', COOKIE_DOMAIN: '', REDIS_URL: '', WEB_ORIGINS: '' });
+    expect(env.REDIS_URL).toBeUndefined();
+    expect(env.COOKIE_DOMAIN).toBeUndefined();
+    expect(env.WEB_APP_URL).toBe('http://localhost:5173');
+  });
+
+  it('accepts the shipped .env.example as-is', () => {
+    const template = parseDotenv(
+      readFileSync(new URL('../../.env.example', import.meta.url), 'utf8'),
+    );
+    expect(() => parseEnv(template)).not.toThrow();
   });
 });

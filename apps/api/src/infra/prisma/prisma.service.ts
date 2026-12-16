@@ -23,7 +23,9 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
 
   constructor(@Inject(ENV) private readonly env: Env) {
     const url = env.DATABASE_URL ?? 'postgresql://disabled@localhost:1/disabled';
-    super({ adapter: new PrismaPg(pgPoolConfig(url, loadCa(env.DATABASE_SSL_CA))) });
+    super({
+      adapter: new PrismaPg(pgPoolConfig(url, loadCa(env.DATABASE_SSL_CA), env.DATABASE_POOL_MAX)),
+    });
     this.enabled = !!env.DATABASE_URL;
   }
 

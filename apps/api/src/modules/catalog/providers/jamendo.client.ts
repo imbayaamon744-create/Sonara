@@ -17,7 +17,12 @@ export interface JamendoTrack {
   position?: number;
   audiodownload_allowed?: boolean;
   stats?: { listened_total?: number };
+  /** Direct MP3 stream URL (present on track lookups). */
+  audio?: string;
 }
+
+/** mp31 ≈ 96 kbps, mp32 ≈ VBR ~190 kbps. */
+export type JamendoFormat = 'mp31' | 'mp32';
 
 export class JamendoClient {
   private readonly opts: FetchJsonOptions;
@@ -30,14 +35,28 @@ export class JamendoClient {
   }
 
   async tracksByTag(tag: string, limit = 20): Promise<JamendoTrack[]> {
+    return this.tracks({ tags: tag, limit: String(limit), order: 'popularity_month' });
+  }
+
+  async search(query: string, limit = 20): Promise<JamendoTrack[]> {
+    return this.tracks({ search: query, limit: String(limit), order: 'relevance' });
+  }
+
+  async track(id: string, format: JamendoFormat = 'mp32'): Promise<JamendoTrack | null> {
+    const [t] = await this.tracks({ id, limit: '1' }, format);
+    return t ?? null;
+  }
+
+  private async tracks(
+    params: Record<string, string>,
+    format: JamendoFormat = 'mp32',
+  ): Promise<JamendoTrack[]> {
     const q = new URLSearchParams({
       client_id: this.clientId,
       format: 'json',
-      limit: String(limit),
-      tags: tag,
-      order: 'popularity_month',
       include: 'stats',
-      audioformat: 'mp32',
+      audioformat: format,
+      ...params,
     });
     const body = await fetchJson<{
       headers: { status: string; error_message?: string };

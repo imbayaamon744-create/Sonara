@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from '../zod.js';
 import { AUDIO_QUALITIES, PLAN_TIERS, PROVIDER_IDS } from '../constants/index.js';
 
 export const idSchema = z.string().min(1).max(128);
@@ -29,6 +29,7 @@ export const apiErrorSchema = z.object({
   statusCode: z.number().int(),
   error: z.string(),
   message: z.string(),
+  code: z.string().optional(),
   details: z.unknown().optional(),
 });
 export type ApiError = z.infer<typeof apiErrorSchema>;

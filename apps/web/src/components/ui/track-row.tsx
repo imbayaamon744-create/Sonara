@@ -1,5 +1,5 @@
 import { Heart, Pause, Play } from 'lucide-react';
-import type { MouseEvent, ReactNode } from 'react';
+import { useRef, type MouseEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { formatDuration } from '@sonara/shared';
 import { cn } from '@/lib/cn';
@@ -8,6 +8,7 @@ import { ExplicitBadge, PreviewBadge } from './badge';
 import { Equalizer } from './equalizer';
 import { IconButton } from './icon-button';
 import { ActionMenuButton, ContextMenuArea, type MenuAction } from './menu';
+import { albumHref, artistHref } from '@/lib/episode-track';
 
 export interface TrackRowData {
   id: string;
@@ -35,8 +36,18 @@ export interface TrackRowProps {
   showAlbum?: boolean;
   /** Extra controls before the duration (e.g. queue Move up / Move down buttons). */
   trailing?: ReactNode;
+  /** Drag payload (mouse only): lets the row be dropped on a playlist in the sidebar. */
+  dragData?: { trackIds: string[]; label: string };
   className?: string;
 }
+
+/** MIME type for tracks dragged onto playlists (HTML5 drag and drop, mouse only). */
+export const TRACK_DRAG_TYPE = 'application/x-sonara-tracks';
+
+const finePointer = () =>
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(pointer: fine)').matches;
 
 const isInteractive = (target: EventTarget | null) =>
   target instanceof Element && !!target.closest('a,button,input,[role="menuitem"]');
@@ -54,14 +65,20 @@ export function TrackRow({
   showArtwork = true,
   showAlbum = true,
   trailing,
+  dragData,
   className,
 }: TrackRowProps) {
   const playingHere = !!isActive && !!isPlaying;
   const toggle = () => (playingHere ? onPause?.() : onPlay?.(track));
 
   // Mouse: double-click to play (single click is safe for selecting/text). Touch: tap to play.
+  // Trust how the press started: WebKit reports taps' click events as pointerType "mouse".
+  const lastPointer = useRef<string>('mouse');
   const onClick = (e: MouseEvent) => {
-    const pointerType = (e.nativeEvent as PointerEvent).pointerType;
+    const pointerType =
+      lastPointer.current === 'touch'
+        ? 'touch'
+        : (e.nativeEvent as Partial<PointerEvent>).pointerType || lastPointer.current;
     if (pointerType === 'touch' && !isInteractive(e.target)) toggle();
   };
   const onDoubleClick = (e: MouseEvent) => {
@@ -74,6 +91,15 @@ export function TrackRow({
     <ContextMenuArea items={menuItems}>
       <div
         aria-current={isActive ? 'true' : undefined}
+        draggable={!!dragData && finePointer()}
+        onDragStart={(e) => {
+          if (!dragData) return;
+          e.dataTransfer.effectAllowed = 'copy';
+          e.dataTransfer.setData(TRACK_DRAG_TYPE, JSON.stringify(dragData.trackIds));
+          e.dataTransfer.setData('text/plain', dragData.label);
+        }}
+        onPointerDown={(e) => (lastPointer.current = e.pointerType)}
+        onTouchStart={() => (lastPointer.current = 'touch')}
         onClick={onClick}
         onDoubleClick={onDoubleClick}
         className={cn(
@@ -136,7 +162,7 @@ export function TrackRow({
                   <span key={a.id}>
                     {i > 0 && ', '}
                     <Link
-                      to={`/artist/${a.id}`}
+                      to={artistHref(track, a.id)}
                       className="can-hover:hover:text-foreground can-hover:hover:underline"
                     >
                       {a.name}
@@ -153,7 +179,7 @@ export function TrackRow({
           <div className="hidden min-w-0 text-sm text-muted lg:block">
             {track.album && (
               <Link
-                to={`/album/${track.album.id}`}
+                to={albumHref(track) ?? '#'}
                 className="truncate can-hover:hover:text-foreground can-hover:hover:underline"
               >
                 {track.album.title}
